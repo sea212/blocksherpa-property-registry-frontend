@@ -5,8 +5,16 @@ import FilterSidebar from '../components/properties/FilterSidebar';
 import PropertiesHeader from '../components/properties/PropertiesHeader';
 import PropertiesGrid from '../components/properties/PropertiesGrid';
 import LoadingState from '../components/common/LoadingState';
+import AddPropertyModal from '../components/properties/AddPropertyModal';
 import { propertiesAPI } from '../services/api';
+import { usePropertyContract } from '../hooks/usePropertyContract';
+import { OnChainProperty } from '../services/contractService';
 import { useSEO } from '../hooks/useSEO';
+
+import glassPavilion from '../images/The Glass Pavilion.jpg';
+import skylinePenthouse from '../images/Skyline Penthouse.jpg';
+import desertOasis from '../images/Desert Oasis.jpg';
+import coastalRetreat from '../images/Coastal Retreat.jpg';
 
 export interface Property {
   _id: string;
@@ -22,18 +30,42 @@ export interface Property {
   description: string;
   amenities: string[];
   phone: string;
+  isOnChain?: boolean;
+  onChainOwner?: string;
 }
+
+const DEFAULT_IMAGES = [glassPavilion, skylinePenthouse, desertOasis, coastalRetreat];
+
+const mapOnChainToProperty = (item: OnChainProperty): Property => {
+  const imgIndex = (item.id - 1) % DEFAULT_IMAGES.length;
+  return {
+    _id: String(item.id),
+    title: item.physicalAddress.split(',')[0] || `Property #${item.id}`,
+    location: item.physicalAddress,
+    price: item.price,
+    image: [DEFAULT_IMAGES[imgIndex]],
+    beds: 3,
+    baths: 2,
+    sqm: 220,
+    type: 'Villa',
+    availability: 'Buy',
+    description: `Blockchain registered property #${item.id}. Owner: ${item.owner}`,
+    amenities: ['On-Chain Verified', 'Smart Contract Locked', 'Parking', 'Security'],
+    phone: '+1 (555) 123-4567',
+    isOnChain: true,
+    onChainOwner: item.owner,
+  };
+};
 
 const PropertiesPage: React.FC = () => {
   useSEO({
     title: 'Properties - Browse Listings',
-    description: 'Browse apartments, houses, villas, and more. Filter by location, price, bedrooms, and amenities.',
+    description: 'Browse apartments, houses, villas, and more on REChain.',
   });
 
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [backendProperties, setBackendProperties] = useState<Property[]>([]);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [sortBy, setSortBy] = useState('featured');
   const [filters, setFilters] = useState<{
     location?: string;
@@ -45,87 +77,75 @@ const PropertiesPage: React.FC = () => {
     amenities?: string[];
   }>({});
 
-  // Fetch properties from backend
+  const { onChainProperties, loading: contractLoading, registerProperty } = usePropertyContract();
+
   useEffect(() => {
-    const fetchProperties = async () => {
+    const fetchBackend = async () => {
       try {
-        setLoading(true);
-        setError(null);
         const { data } = await propertiesAPI.getAll();
         if (data.success && data.property) {
-          setProperties(data.property);
+          setBackendProperties(data.property);
         }
-      } catch (err: any) {
-        console.error('Failed to fetch properties:', err);
-        setError('Failed to load properties. Please try again later.');
-      } finally {
-        setLoading(false);
+      } catch (err) {
+        console.warn('Backend properties API un-reachable, using smart contract data:', err);
       }
     };
-
-    fetchProperties();
+    fetchBackend();
   }, []);
 
-  // Apply filters and sorting
-  const filteredProperties = useMemo(() => {
-    let result = [...properties];
+  const allProperties = useMemo(() => {
+    const convertedOnChain = onChainProperties.map(mapOnChainToProperty);
+    const existingOnChainIds = new Set(convertedOnChain.map((p) => p._id));
+    const nonDuplicatedBackend = backendProperties.filter((p) => !existingOnChainIds.has(p._id));
+    return [...convertedOnChain, ...nonDuplicatedBackend];
+  }, [onChainProperties, backendProperties]);
 
-    // Filter by location
+  const filteredProperties = useMemo(() => {
+    let result = [...allProperties];
+
     if (filters.location) {
-      result = result.filter((p) =>
-        p.location.toLowerCase().includes(filters.location!.toLowerCase())
-      );
+      const loc = filters.location.toLowerCase();
+      result = result.filter((p) => p.location.toLowerCase().includes(loc));
     }
 
-    // Filter by property type
     if (filters.propertyType && filters.propertyType.length > 0) {
       result = result.filter((p) =>
-        filters.propertyType!.some(t => t.toLowerCase() === p.type.toLowerCase())
+        filters.propertyType!.some((t) => t.toLowerCase() === p.type.toLowerCase())
       );
     }
 
-    // Filter by availability (rent / buy)
     if (filters.availability) {
-      result = result.filter((p) =>
-        p.availability.toLowerCase() === filters.availability!.toLowerCase()
-      );
+      const avail = filters.availability.toLowerCase();
+      result = result.filter((p) => p.availability.toLowerCase() === avail);
     }
 
-    // Filter by price range
-    // Slider uses 0–200 scale where each unit = 10 Lakhs (so 200 = $20 Cr)
     if (filters.priceRange) {
       const [min, max] = filters.priceRange;
-      const minPrice = min * 1000000;  // slider unit → $ (× 10L)
+      const minPrice = min * 1000000;
       const maxPrice = max * 1000000;
       result = result.filter((p) => {
         if (p.price < minPrice) return false;
-        if (max >= 200) return true; // 200 = no upper cap
+        if (max >= 200) return true;
         return p.price <= maxPrice;
       });
     }
 
-    // Filter by bedrooms (>= selected)
     if (filters.bedrooms && filters.bedrooms > 0) {
-      result = result.filter(p => p.beds >= filters.bedrooms!);
+      result = result.filter((p) => p.beds >= filters.bedrooms!);
     }
 
-    // Filter by bathrooms (>= selected)
     if (filters.bathrooms && filters.bathrooms > 0) {
-      result = result.filter(p => p.baths >= filters.bathrooms!);
+      result = result.filter((p) => p.baths >= filters.bathrooms!);
     }
 
-    // Filter by amenities (must have all selected)
     if (filters.amenities && filters.amenities.length > 0) {
-      result = result.filter(p => 
-        filters.amenities!.every(filterAmenity => 
-          p.amenities.some(propertyAmenity => 
-            propertyAmenity.toLowerCase() === filterAmenity.toLowerCase()
-          )
+      result = result.filter((p) =>
+        filters.amenities!.every((filterAmenity) =>
+          p.amenities.some((propAmenity) => propAmenity.toLowerCase() === filterAmenity.toLowerCase())
         )
       );
     }
 
-    // Sort
     switch (sortBy) {
       case 'price-low':
         result.sort((a, b) => a.price - b.price);
@@ -137,89 +157,58 @@ const PropertiesPage: React.FC = () => {
         result.sort((a, b) => b.beds - a.beds);
         break;
       case 'newest':
-        // Assuming there is a date field, if not, use _id roughly? Or skip.
-        // User asked for "Newest (by date added, default)". 
-        // Component doesn't have date. I will try to sort by _id descending (implicit timestamp in Mongo ObjectId)
         result.sort((a, b) => b._id.localeCompare(a._id));
         break;
-      case 'featured':
       default:
-        // Featured could be a flag, or just default order.
         break;
     }
 
     return result;
-  }, [properties, filters, sortBy]);
-
-  const handleFilterChange = (newFilters: any) => {
-    setFilters(newFilters);
-  };
-
-  const handleSortChange = (sort: string) => {
-    setSortBy(sort);
-  };
-
-  const handleViewChange = (mode: 'grid' | 'list') => {
-    setViewMode(mode);
-  };
+  }, [allProperties, filters, sortBy]);
 
   return (
     <div className="bg-white min-h-screen">
-      {/* Sticky Navigation */}
       <Navbar />
 
       <div className="flex">
-        {/* Left Sidebar - Filters */}
-        <FilterSidebar onFilterChange={handleFilterChange} />
+        <FilterSidebar onFilterChange={setFilters} />
 
-        {/* Main Content Area */}
         <div className="flex-1">
-          {/* Properties Header with Sort and View Controls */}
           <PropertiesHeader
             totalProperties={filteredProperties.length}
-            onSortChange={handleSortChange}
-            onViewChange={handleViewChange}
+            onSortChange={setSortBy}
+            onViewChange={setViewMode}
+            onAddProperty={() => setIsAddModalOpen(true)}
           />
 
-
-          {/* Loading State */}
-          {loading && <LoadingState message="Loading properties..." />}
-
-          {/* Error State */}
-          {error && !loading && (
-            <div className="flex items-center justify-center py-24">
-              <div className="text-center">
-                <span className="material-icons text-4xl text-[#D4755B] mb-4">error_outline</span>
-                <p className="font-manrope text-[#374151] mb-4">{error}</p>
-                <button
-                  onClick={() => window.location.reload()}
-                  className="bg-[#D4755B] text-white font-manrope font-bold px-6 py-2 rounded-lg hover:bg-[#B86851] transition-all"
-                >
-                  Retry
-                </button>
-              </div>
-            </div>
+          {contractLoading && filteredProperties.length === 0 && (
+            <LoadingState message="Loading properties from smart contract..." />
           )}
 
-          {/* Empty State */}
-          {!loading && !error && filteredProperties.length === 0 && (
+          {!contractLoading && filteredProperties.length === 0 && (
             <div className="flex items-center justify-center py-24">
               <div className="text-center">
                 <span className="material-icons text-4xl text-[#9CA3AF] mb-4">search_off</span>
                 <p className="font-manrope text-[#374151] mb-2">No properties found</p>
-                <p className="font-manrope font-extralight text-sm text-[#6B7280]">Try adjusting your filters</p>
+                <p className="font-manrope font-extralight text-sm text-[#6B7280]">
+                  Try adjusting your filters or add a new property on-chain.
+                </p>
               </div>
             </div>
           )}
 
-          {/* Properties Grid */}
-          {!loading && !error && filteredProperties.length > 0 && (
+          {filteredProperties.length > 0 && (
             <PropertiesGrid properties={filteredProperties} viewMode={viewMode} />
           )}
         </div>
       </div>
 
-      {/* Footer */}
+      <AddPropertyModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onRegister={registerProperty}
+      />
+
       <Footer />
     </div>
   );

@@ -4,12 +4,14 @@ interface PropertiesHeaderProps {
   totalProperties?: number;
   onSortChange?: (sort: string) => void;
   onViewChange?: (view: 'grid' | 'list') => void;
+  onAddProperty?: () => void;
 }
 
 const PropertiesHeader: React.FC<PropertiesHeaderProps> = ({ 
   totalProperties = 107,
   onSortChange,
-  onViewChange 
+  onViewChange,
+  onAddProperty,
 }) => {
   const [sortBy, setSortBy] = useState('featured');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -28,14 +30,26 @@ const PropertiesHeader: React.FC<PropertiesHeaderProps> = ({
     <div className="border-b border-[#E6E0DA] bg-white sticky top-0 z-10">
       <div className="max-w-[1440px] mx-auto px-8 py-6">
         <div className="flex items-center justify-between">
-          {/* Left - Title and Count */}
-          <div>
-            <h1 className="font-syne text-3xl text-[#221410] mb-1">
-              All Properties
-            </h1>
-            <p className="font-manrope font-extralight text-sm text-[#6B7280]">
-              Showing {totalProperties} {totalProperties === 1 ? 'property' : 'properties'}
-            </p>
+          {/* Left - Title, Count & Add Property Button */}
+          <div className="flex items-center gap-6">
+            <div>
+              <h1 className="font-syne text-3xl text-[#221410] mb-1">
+                All Properties
+              </h1>
+              <p className="font-manrope font-extralight text-sm text-[#6B7280]">
+                Showing {totalProperties} {totalProperties === 1 ? 'property' : 'properties'}
+              </p>
+            </div>
+
+            {onAddProperty && (
+              <button
+                onClick={onAddProperty}
+                className="bg-[#D4755B] hover:bg-[#B86851] text-white font-manrope font-bold text-sm px-4 py-2.5 rounded-xl transition-all shadow-xs hover:shadow-md flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-icons text-lg">add</span>
+                Add Property
+              </button>
+            )}
           </div>
 
           {/* Right - Sort and View Controls */}

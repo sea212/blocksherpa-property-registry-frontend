@@ -9,7 +9,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    fontOptimizationPlugin(), 
   ],
   resolve: {
     alias: {
@@ -185,47 +184,7 @@ const DEV_SERVER = {
   },
 };
 
-import { 
-  bootstrapFontSystem, 
-  validateFontSystem, 
-  generateFontPreloads,
-  FONT_CONFIG 
-} from "./assets/fontConfig.js";
 
-function fontOptimizationPlugin() {
-  return {
-    name: 'vite-plugin-font-optimization',
-    
-    configureServer(server) {
-      if (process.env.NODE_ENV !== 'production') {
-        setTimeout(() => {
-          bootstrapFontSystem().catch(() => {});
-        }, 1000);
-      }
-    },
-    
-    transformIndexHtml(html) {
-      const preloads = generateFontPreloads();
-      if (preloads.length > 0) {
-        const preloadTags = preloads.join('\n    ');
-        return html.replace('</head>', `    ${preloadTags}\n  </head>`);
-      }
-      return html;
-    },
-    
-    buildStart() {
-      if (process.env.NODE_ENV === 'production') {
-        const validation = validateFontSystem();
-        if (!validation.valid) {
-        }
-      }
-    },
-    
-    generateBundle() {
-      // Placeholder
-    }
-  };
-}
 
 const BUILD_OPTIMIZATION = {
   minify: process.env.VITE_MINIFY !== 'false',
@@ -261,11 +220,7 @@ const CSS_CONFIG = {
 };
 
 
-if (process.env.NODE_ENV !== 'production') {
-  setTimeout(() => {
-    bootstrapFontSystem().catch(() => {});
-  }, 100);
-}
+
 
 
 export {
@@ -281,5 +236,4 @@ export {
   DEV_SERVER,
   BUILD_OPTIMIZATION,
   CSS_CONFIG,
-  fontOptimizationPlugin,
 }

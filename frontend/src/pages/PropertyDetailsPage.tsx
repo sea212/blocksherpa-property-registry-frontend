@@ -13,6 +13,7 @@ import ScheduleViewingCard from '../components/property-details/ScheduleViewingC
 import { propertiesAPI } from '../services/api';
 import { useSEO } from '../hooks/useSEO';
 import StructuredData from '../components/common/StructuredData';
+import PropertyBlockchainCard from '../components/property-details/PropertyBlockchainCard';
 import { formatPrice } from '../utils/formatPrice';
 
 interface PropertyData {
@@ -197,8 +198,14 @@ const PropertyDetailsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Right Column - Schedule Viewing Sidebar */}
+            {/* Right Column - Blockchain Status & Schedule Viewing Sidebar */}
             <div className="lg:col-span-1">
+              <PropertyBlockchainCard
+                propertyId={property._id}
+                location={property.location}
+                price={property.price}
+              />
+
               <ScheduleViewingCard
                 property={{ name: property.title, id: property._id }}
               />
